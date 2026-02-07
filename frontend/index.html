@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2x2 Cube Solver</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Ionicons for icons -->
+    <script type="module" src="https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.esm.js"></script>
+    <script nomodule src="https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.js"></script>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
+</head>
+
+<body>
+    <!-- Blur Overlay for Idle State -->
+    <div id="idleOverlay" class="idle-overlay hidden">
+        <div class="idle-message">Click anywhere to continue</div>
+    </div>
+
+    <!-- Top Bar -->
+    <nav class="top-bar">
+        <!-- Hamburger Menu (Visual) -->
+        <button class="icon-btn" style="border: none; background: transparent; font-size: 1.5rem;">
+            <ion-icon name="menu-outline"></ion-icon>
+        </button>
+
+        <button id="themeToggleBtn" class="icon-btn" aria-label="Toggle Dark Mode">
+            <ion-icon name="moon-outline"></ion-icon>
+        </button>
+    </nav>
+
+    <div class="main-container">
+        <!-- Center Stage: Cube -->
+        <div class="cube-stage" id="cubeStage">
+            <div id="cube-container" class="cube-canvas"></div>
+
+            <!-- Bottom UI Container: Controls only -->
+            <div class="bottom-ui-section">
+                <!-- Controls Bar -->
+                <div class="controls-bar">
+                    <!-- Removed Undo Button -->
+                    <button id="scrambleBtn" class="control-btn" title="Scramble Cube">
+                        <ion-icon name="shuffle-outline"></ion-icon>
+                        <span>Scramble</span>
+                    </button>
+                    <button id="solveModalBtn" class="control-btn" title="Choose Algorithm">
+                        <ion-icon name="bulb-outline"></ion-icon>
+                        <span>Solve</span>
+                    </button>
+                    <button id="resetBtn" class="control-btn action-danger" title="Reset State">
+                        <ion-icon name="refresh-outline"></ion-icon>
+                        <span>Reset</span>
+                    </button>
+                    <button id="infoBtn" class="control-btn" title="Show Logs">
+                        <ion-icon name="information-circle-outline"></ion-icon>
+                        <span>Info</span>
+                    </button>
+                </div>
+            </div>
+
+
+        </div>
+
+        <!-- Right SidePanel: Logs (Hidden by default) -->
+        <div class="side-panel hidden" id="logPanel">
+            <div class="panel-header">
+                <div class="header-title-group">
+                    <h2>Search Logs</h2>
+                    <button class="help-btn" aria-label="Definition"
+                        onclick="document.getElementById('termModal').showModal()">?</button>
+                </div>
+                <button id="closePanelBtn" class="icon-btn-small"><ion-icon name="close-outline"></ion-icon></button>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <span class="label">Status</span>
+                    <span class="value" id="logStatus">Idle</span>
+                </div>
+                <div class="stat-card">
+                    <span class="label">Time</span>
+                    <span class="value" id="statTime">0.00s</span>
+                </div>
+
+                <div class="stat-card">
+                    <span class="label">Visited</span>
+                    <span class="value" id="statVisited">0</span>
+                </div>
+                <div class="stat-card">
+                    <span class="label">Queued</span>
+                    <span class="value" id="statQueue">0</span>
+                </div>
+                <div class="stat-card">
+                    <span class="label">Current Depth (g)</span>
+                    <span class="value" id="statDepth">0</span>
+                </div>
+            </div>
+
+            <!-- A* Formula (Hidden by default) -->
+            <div id="astarFormula" class="astar-stats hidden">
+                <div class="stat-formula">
+                    <span class="f-val">f = <span id="valF">0</span></span>
+                    <span class="eq">=</span>
+                    <span class="g-val">g(<span id="valG">0</span>)</span>
+                    <span class="op">+</span>
+                    <span class="h-val">h(<span id="valH">0</span>)</span>
+                </div>
+            </div>
+
+            <div class="console-wrapper">
+                <div id="logConsole" class="log-console">
+                    <!-- Logs go here -->
+                </div>
+            </div>
+
+
+
+            <!-- Playback Controls (Visible when solved) -->
+            <div id="playbackControls" class="playback-controls hidden">
+                <div class="playback-bar">
+                    <button id="prevBtn" class="pb-btn"><ion-icon name="play-skip-back-outline"></ion-icon></button>
+                    <button id="playPauseBtn" class="pb-btn"><ion-icon name="play-outline"></ion-icon></button>
+                    <button id="nextBtn" class="pb-btn"><ion-icon name="play-skip-forward-outline"></ion-icon></button>
+                </div>
+                <div class="playback-meta">
+                    <span id="moveCounter">0 / 0</span>
+                    <input type="range" id="speedRange" min="200" max="1200" value="500">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Algorithm Choice Modal -->
+    <dialog id="algoModal" class="modal">
+        <div class="modal-content">
+            <h3>Select Search Algorithm</h3>
+
+            <form method="dialog" id="algoForm">
+                <label class="algo-option">
+                    <input type="radio" name="algorithm" value="A*" checked>
+                    <div class="algo-info">
+                        <span class="algo-name">A* Search</span>
+                        <span class="algo-desc">Uses a heuristic to find the shortest path
+                            efficiently.</span>
+                    </div>
+                </label>
+
+                <label class="algo-option">
+                    <input type="radio" name="algorithm" value="BFS">
+                    <div class="algo-info">
+                        <span class="algo-name">Breadth-First Search (BFS)</span>
+                        <span class="algo-desc">Explores layer by layer. Guarantees optimal solution but uses more
+                            memory.</span>
+                    </div>
+                </label>
+
+                <label class="algo-option">
+                    <input type="radio" name="algorithm" value="DFS">
+                    <div class="algo-info">
+                        <span class="algo-name">Depth-First Search (DFS)</span>
+                        <span class="algo-desc">Explores deep paths first. Depth limit prevents infinite loops. Solution
+                            may not be optimal.</span>
+                    </div>
+                </label>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn-text"
+                        onclick="document.getElementById('algoModal').close()">Cancel</button>
+                    <button type="submit" class="btn-primary">Start Solve</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    <!-- Terminology Modal -->
+    <dialog id="termModal" class="modal">
+        <div class="modal-content">
+            <h3>Definition</h3>
+            <ul class="term-list">
+                <li><strong>Visited States:</strong> Total number of different cube positions the algorithm has already
+                    explored.</li>
+                <br>
+                <li><strong>Queue States:</strong> The number of cube positions that have been generated and are waiting
+                    to be explored next.</li>
+                <br>
+                <li><strong>Depth:</strong> The number of moves taken from the scrambled cube to reach the current cube
+                    position.</li>
+                <br>
+                <li><strong>Time:</strong> The actual time (in seconds) taken by the algorithm to search for a solution.
+                </li>
+                <br>
+                <li><strong>f (Estimated Total Cost):</strong> The estimated total number of moves required to solve the
+                    cube. It is calculated as: <br> f = g + h</li>
+                <br>
+                <li><strong>g (Cost So Far):</strong> The number of moves already taken from the scrambled state to
+                    reach the current state.</li>
+                <br>
+                <li><strong>h (Heuristic Value):</strong> An estimated number of moves still required to reach the
+                    solved cube.</li>
+            </ul>
+            <div class="modal-actions">
+                <button type="button" class="btn-primary" onclick="document.getElementById('termModal').close()">Got
+                    it</button>
+            </div>
+        </div>
+    </dialog>
+
+    <!-- Comparison Table Area (Fixed Bottom Right) -->
+    <div class="comparison-area">
+        <table id="resultsTable">
+            <thead>
+                <tr>
+                    <th>Algorithm</th>
+                    <th>Time (s)</th>
+                    <th>Visited</th>
+                    <th>Depth</th>
+                </tr>
+            </thead>
+            <tbody>
+                <!-- Results appended here -->
+            </tbody>
+        </table>
+    </div>
+
+    <script type="module" src="ui.js"></script>
+</body>
+
+</html>
